@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NeonTopUp Ultimate</title>
+
+<style>
+:root { --main:#00ff88; --bg-dark:#0a0a0a; --bg-light:#111; }
+
+/* BODY & CANVAS */
+body,html {margin:0;padding:0;overflow-x:hidden;font-family:sans-serif;}
+#bg {position:fixed;top:0;left:0;width:100%;height:100%;z-index:-1;}
+.card, .checkout, .invoice{background:rgba(17,17,17,0.95);border-radius:12px;backdrop-filter:blur(10px);padding:20px;color:white;transition:0.3s;}
+
+/* NAVBAR */
+nav{background:var(--bg-light);color:white;padding:15px;display:flex;justify-content:space-between;align-items:center;}
+.logo{color:var(--main);font-weight:bold;font-size:20px;}
+nav a{color:white;text-decoration:none;margin-left:15px;}
+nav a:hover{color:var(--main);}
+
+/* BANNER */
+.banner{background:linear-gradient(135deg,#00ff88,#003322);color:white;padding:40px;text-align:center;animation:fade 1s;}
+.banner button{margin-top:15px;cursor:pointer;padding:12px 25px;background:white;color:#111;border:none;border-radius:8px;transition:0.3s;}
+.banner button:hover{background:var(--main);color:white;}
+
+/* CONTAINER GRID */
+.container{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:20px;}
+
+/* FORM */
+input, select{width:100%;padding:12px;margin:10px 0;border-radius:6px;border:none;outline:none;}
+button{background:var(--main);border:none;padding:15px;width:100%;cursor:pointer;font-size:16px;border-radius:8px;}
+button:hover{box-shadow:0 0 15px var(--main);}
+
+/* NOMINAL & PAYMENT CARD */
+.nominal div,.payment div{padding:12px;border:1px solid #555;margin:5px;cursor:pointer;border-radius:8px;display:inline-block;text-align:center;transition:0.3s;}
+.nominal div.active,.payment div.active{border:2px solid var(--main);box-shadow:0 0 10px var(--main);}
+
+/* INVOICE & CHECKOUT */
+.invoice{display:none;margin-top:20px;}
+.checkout{display:flex;flex-direction:column;gap:10px;}
+
+/* CURSOR TRAIL */
+.trail{position:fixed;width:8px;height:8px;background:var(--main);border-radius:50%;pointer-events:none;box-shadow:0 0 10px var(--main);animation:fadeTrail 0.5s forwards;}
+@keyframes fadeTrail{to{opacity:0;transform:scale(0);}}
+@keyframes fade{from{opacity:0;transform:translateY(10px);}to{opacity:1;}}
+</style>
+</head>
+
+<body>
+<!-- BACKGROUND -->
+<canvas id="bg"></canvas>
+
+<!-- NAVBAR -->
+<nav>
+  <div class="logo">⚡ NeonTopUp</div>
+  <div><a href="#">Home</a><a href="#">Kontak</a><a href="#">Leaderboards</a></div>
+</nav>
+
+<!-- BANNER -->
+<div class="banner">
+  <h1>TOP UP GAME TERMURAH ⚡</h1>
+  <p>Proses cepat, aman, dan terpercaya</p>
+  <button onclick="scrollToForm()">Top Up Sekarang</button>
+</div>
+
+<!-- MAIN CONTAINER -->
+<div class="container">
+
+<!-- FORM TOP UP -->
+<div class="card">
+  <h3>1. Masukkan Data</h3>
+  <input id="userid" placeholder="User ID">
+
+  <h3>2. Pilih Nominal</h3>
+  <div class="nominal" id="nominal">
+    <div onclick="pick(this,20000)">20K</div>
+    <div onclick="pick(this,50000)">50K</div>
+    <div onclick="pick(this,100000)">100K</div>
+  </div>
+
+  <h3>3. Pilih Payment</h3>
+  <div class="payment" id="payment">
+    <div onclick="selectPayment(this,'DANA')">DANA</div>
+    <div onclick="selectPayment(this,'OVO')">OVO</div>
+    <div onclick="selectPayment(this,'QRIS')">QRIS</div>
+  </div>
+
+  <button onclick="checkout()">Bayar Sekarang</button>
+</div>
+
+<!-- CHECKOUT & RINGKASAN -->
+<div class="checkout card">
+  <h3>Ringkasan</h3>
+  <p>ID: <span id="sumID">-</span></p>
+  <p>Nominal: <span id="sumNominal">0</span></p>
+  <p>Pembayaran: <span id="sumPay">-</span></p>
+  <h2>Total: Rp <span id="total">0</span></h2>
+</div>
+
+</div>
+
+<!-- QRIS MODAL -->
+<div id="qrisModal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);justify-content:center;align-items:center;display:flex;">
+  <div class="card" style="text-align:center;">
+    <h3>Scan QRIS</h3>
+    <img src="https://i.imgur.com/0KfbG.png" width="200">
+    <p>Menunggu pembayaran...</p>
+  </div>
+</div>
+
+<!-- INVOICE -->
+<div class="invoice card" id="invoice">
+  <h2>Invoice</h2>
+  <p>ID User: <span id="iid"></span></p>
+  <p>Total: Rp <span id="itotal"></span></p>
+  <p>Status: Lunas ✅</p>
+</div>
+
+<div id="notif" style="display:none;position:fixed;top:20px;right:20px;background:var(--main);color:#000;padding:10px;border-radius:6px;"></div>
+
+<script>
+// BACKGROUND STARFIELD + METEOR
+const canvas = document.getElementById("bg");
+const ctx = canvas.getContext("2d");
+canvas.width=window.innerWidth; canvas.height=window.innerHeight;
+
+let stars=[],meteors=[];
+for(let i=0;i<120;i++){stars.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height,size:Math.random()*2,speed:Math.random()*0.3});}
+function spawnMeteor(){meteors.push({x:Math.random()*canvas.width,y:0,speed:5+Math.random()*5,length:50});}
+setInterval(spawnMeteor,2000);
+function animate(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle="#00ff88";
+  stars.forEach(s=>{ctx.beginPath();ctx.arc(s.x,s.y,s.size,0,Math.PI*2);ctx.fill();s.y+=s.speed;if(s.y>canvas.height){s.y=0;s.x=Math.random()*canvas.width}});
+
+  meteors.forEach((m,i)=>{ctx.beginPath();ctx.moveTo(m.x,m.y);ctx.lineTo(m.x-m.length,m.y-m.length);ctx.strokeStyle="#00ff88";ctx.lineWidth=2;ctx.stroke();m.x-=m.speed;m.y+=m.speed;if(m.y>canvas.height)meteors.splice(i,1)});
+  requestAnimationFrame(animate);
+}
+animate();
+window.addEventListener("resize",()=>{canvas.width=window.innerWidth;canvas.height=window.innerHeight;});
+
+// CURSOR TRAIL
+document.addEventListener("mousemove",e=>{let t=document.createElement("div");t.className="trail";t.style.left=e.clientX+"px";t.style.top=e.clientY+"px";document.body.appendChild(t);setTimeout(()=>t.remove(),500);});
+
+// TOP UP LOGIC
+let price=0,pay="",user="";
+function notif(msg){let n=document.getElementById("notif");n.innerText=msg;n.style.display="block";setTimeout(()=>n.style.display="none",2000);}
+document.getElementById("userid").addEventListener("input",e=>{user=e.target.value;document.getElementById("sumID").innerText=user;});
+
+function pick(el,val){document.querySelectorAll(".nominal div").forEach(d=>d.classList.remove("active"));el.classList.add("active");price=val;document.getElementById("sumNominal").innerText=val;document.getElementById("total").innerText=val;}
+function selectPayment(el,val){document.querySelectorAll(".payment div").forEach(d=>d.classList.remove("active"));el.classList.add("active");pay=val;document.getElementById("sumPay").innerText=val;}
+
+function checkout(){
+  if(!user || !price || !pay){notif("Lengkapi dulu!");return;}
+  if(pay==="QRIS"){document.getElementById("qrisModal").style.display="flex";}
+  setTimeout(()=>{
+    document.getElementById("qrisModal").style.display="none";
+    // Show invoice
+    document.getElementById("invoice").style.display="block";
+    document.getElementById("iid").innerText=user;
+    document.getElementById("itotal").innerText=price;
+    notif("Pembayaran berhasil 🎉");
+  },3000);
+}
+
+// SCROLL TO FORM
+function scrollToForm(){document.querySelector(".card").scrollIntoView({behavior:"smooth"});}
+</script>
+</body>
+</html>
